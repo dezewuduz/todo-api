@@ -6,39 +6,41 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Database ፍጠር/ክፈት
 const db = new Database('todos.db');
 
-// ሠንጠረዥ ፍጠር (ገና ከሌለ)
 db.exec(`
   CREATE TABLE IF NOT EXISTS todos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     task TEXT NOT NULL,
-    completed INTEGER DEFAULT 0
+    completed INTEGER DEFAULT 0,
+    due_date TEXT
   )
 `);
 
-// ገና ባዶ ከሆነ የመጀመሪያ ዳታ ጨምር
+// due_date ፊልድ ገና ከሌለ (ነባር database ላይ) ጨምር
+try {
+  db.exec(`ALTER TABLE todos ADD COLUMN due_date TEXT`);
+} catch (e) {
+  // ፊልዱ ቀድሞውኑ ካለ ችላ በል
+}
+
 const count = db.prepare('SELECT COUNT(*) as count FROM todos').get();
 if (count.count === 0) {
   db.prepare('INSERT INTO todos (task) VALUES (?)').run('ገበያ ሂድ');
   db.prepare('INSERT INTO todos (task) VALUES (?)').run('Angular ተማር');
 }
 
-// 1. ሁሉንም todos አምጣ
 app.get('/todos', (req, res) => {
   const todos = db.prepare('SELECT * FROM todos').all();
   res.json(todos.map(t => ({ ...t, completed: !!t.completed })));
 });
 
-// 2. አዲስ todo ጨምር
 app.post('/todos', (req, res) => {
-  const result = db.prepare('INSERT INTO todos (task) VALUES (?)').run(req.body.task);
+  const result = db.prepare('INSERT INTO todos (task, due_date) VALUES (?, ?)').run(req.body.task, req.body.due_date || null);
   const newTodo = db.prepare('SELECT * FROM todos WHERE id = ?').get(result.lastInsertRowid);
   res.status(201).json({ ...newTodo, completed: !!newTodo.completed });
 });
 
-// 3. todo አዘምን
 app.put('/todos/:id', (req, res) => {
   const id = req.params.id;
   const existing = db.prepare('SELECT * FROM todos WHERE id = ?').get(id);
@@ -46,19 +48,19 @@ app.put('/todos/:id', (req, res) => {
 
   const task = req.body.task ?? existing.task;
   const completed = req.body.completed !== undefined ? (req.body.completed ? 1 : 0) : existing.completed;
+  const due_date = req.body.due_date !== undefined ? req.body.due_date : existing.due_date;
 
-  db.prepare('UPDATE todos SET task = ?, completed = ? WHERE id = ?').run(task, completed, id);
+  db.prepare('UPDATE todos SET task = ?, completed = ?, due_date = ? WHERE id = ?').run(task, completed, due_date, id);
   const updated = db.prepare('SELECT * FROM todos WHERE id = ?').get(id);
   res.json({ ...updated, completed: !!updated.completed });
 });
 
-// 4. todo ሰርዝ
 app.delete('/todos/:id', (req, res) => {
   db.prepare('DELETE FROM todos WHERE id = ?').run(req.params.id);
   res.json({ message: "ተሰርዟል" });
 });
 
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+  console.log(`Server running on port ${PORT}`);
 });
