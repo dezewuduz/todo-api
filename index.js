@@ -17,13 +17,6 @@ db.exec(`
   )
 `);
 
-// due_date ፊልድ ገና ከሌለ (ነባር database ላይ) ጨምር
-try {
-  db.exec(`ALTER TABLE todos ADD COLUMN due_date TEXT`);
-} catch (e) {
-  // ፊልዱ ቀድሞውኑ ካለ ችላ በል
-}
-
 const count = db.prepare('SELECT COUNT(*) as count FROM todos').get();
 if (count.count === 0) {
   db.prepare('INSERT INTO todos (task) VALUES (?)').run('ገበያ ሂድ');
@@ -36,8 +29,10 @@ app.get('/todos', (req, res) => {
 });
 
 app.post('/todos', (req, res) => {
+  console.log('POST received:', req.body);
   const result = db.prepare('INSERT INTO todos (task, due_date) VALUES (?, ?)').run(req.body.task, req.body.due_date || null);
   const newTodo = db.prepare('SELECT * FROM todos WHERE id = ?').get(result.lastInsertRowid);
+  console.log('Saved todo:', newTodo);
   res.status(201).json({ ...newTodo, completed: !!newTodo.completed });
 });
 
